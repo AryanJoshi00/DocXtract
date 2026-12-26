@@ -4,7 +4,7 @@ Upload PDF invoices, receipts and letters; get the names, organisations, dates, 
 invoice numbers out of them, with the entries that look incomplete or inconsistent flagged and
 the evidence highlighted on the page.
 
-<!-- DEMO -->
+**Live demo:** <https://docxtract-ai.streamlit.app> (switch on the sample documents to try it)
 
 > **Do not upload sensitive or personal documents** to a hosted copy of this app. It is a demo.
 > Files are processed in memory and the app does not save them, but they are sent to the server

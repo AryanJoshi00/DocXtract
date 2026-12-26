@@ -180,7 +180,8 @@ def main() -> None:
             "Upload PDFs", type=["pdf"], accept_multiple_files=True,
             help=f"Up to {MAX_FILES} files, {MAX_FILE_BYTES // 1_048_576} MB each, first {MAX_PAGES} pages.")
         use_samples = st.toggle("Use synthetic sample documents", value=False,
-                                help="Invented documents, including some broken and awkward PDFs.")
+                                help="Invented documents, including some broken and awkward PDFs. "
+                                     "The locked one opens with the password docxtract.")
         as_of = st.date_input("Flag documents dated after", value=dt.date.today())
         st.caption("Scanned PDFs are detected but not read (no OCR).")
 
