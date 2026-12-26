@@ -9,7 +9,8 @@ by the code that prints it, so labels cannot drift from the document.
 Splits
     dev           used while writing extraction rules (templates: seen)
     test_seen     held out; same layouts as dev, new values and names
-    test_unseen   held out; layouts and phrasing that dev never contains
+    test_unseen   held out for v1; layouts and phrasing that dev never contains
+    test_fresh    a third family of layouts, written before the v2 rule changes
 
 Run:  python scripts/generate_dataset.py
 """
@@ -182,6 +183,11 @@ POOLS = {
         "first": "Aditya Kavya Nikhil Tanvi Imran Pooja Siddharth Ritika Joseph Gurpreet".split(),
         "last": "Patil Menon Gupta Chatterjee Pillai Ansari Rao Bhatt D'Souza Gill".split(),
         "core": "Zentavo Marisol Dhruvik Peregrine Halcyon Trivex Suvarna Ambercrest".split(),
+    },
+    "fresh": {
+        "first": "Neha Varun Ayesha Harsh Lavanya Manoj Simran Devendra Anjali Zubin".split(),
+        "last": "Joseph Verma Naidu Sen Fernandes Qureshi Hegde Malhotra Das Wadia".split(),
+        "core": "Kalvion Meridale Ostrella Pranavi Quorvex Ridgeway Sundial Veltrix".split(),
     },
 }
 SECTOR = "Components Logistics Textiles Foods Digital Packaging Instruments Furnishings".split()
@@ -610,12 +616,107 @@ def unseen_letter(s: Sheet, rng, pool, style: str, defect: str, long: bool):
     s.line("Recorded by ", p2)
 
 
+# ---------------------------------------------------------------- templates only in test_fresh
+
+def f_service(s: Sheet, b: Bill):
+    s.line(b.vendor.ent, size=16, bold=True, gap=6)
+    s.line(b.vendor.address, size=8)
+    s.line(f"GSTIN/UIN: {b.vendor_gstin}", size=8, gap=18)
+    s.line("Tax Invoice", size=12, bold=True, gap=10)
+    if b.number:
+        s.line("Invoice Ref: ", number_ent(b))
+    if b.issued:
+        s.line("Date of Issue: ", b.issued)
+    s.line("Payment due by: ", b.due, gap=14)
+    s.line("Client: ", b.buyer.ent)
+    s.line(b.buyer.address)
+    s.line("Contact: ", b.contact, gap=16)
+    xs = [MARGIN, 340, 440, PAGE_W - MARGIN]
+    table_row(s, ["Item Description", "Qty", "Unit Rate", "Amount (INR)"], xs, bold=True)
+    s.rule()
+    for desc, qty, rate, amount in b.items:
+        table_row(s, [desc, str(qty), money(rate, "plain"), money(amount, "plain")], xs)
+    s.rule()
+    rows = [("Total before tax", money(b.subtotal, "plain")), ("Add: GST @ 18%", money(b.tax, "plain"))]
+    if b.total is not None:
+        rows.append(("Net Payable", money(b.total, "symbol")))
+    for label, value in rows:
+        s.put(320, label, bold=label == "Net Payable")
+        s.put(PAGE_W - MARGIN, value, right=True)
+        s.down(15)
+    s.down(10)
+    if b.words:
+        s.line(f"Amount chargeable (in words): {b.words}", size=8, gap=26)
+    s.line("Issued by: ", b.signatory)
+    s.line("This is a computer generated document.", size=7)
+
+
+def f_cash_memo(s: Sheet, b: Bill):
+    s.line("CASH / CREDIT MEMO", size=9, gap=8)
+    s.line(b.vendor.ent, size=14, bold=True)
+    s.line(b.vendor.address)
+    s.line(f"GSTIN : {b.vendor_gstin}", gap=14)
+    top = s.y
+    if b.number:
+        s.line("Memo No. ", number_ent(b))
+    bottom = s.y
+    s.y = top
+    if b.issued:
+        s.line("Dt. ", b.issued, x=380)
+    s.y = min(bottom, s.y) - 4
+    s.line("M/s ", b.buyer.ent)
+    s.line("Credit period ends: ", b.due, gap=14)
+    xs = [MARGIN, 80, 340, 440, PAGE_W - MARGIN]
+    table_row(s, ["Sr", "Goods", "Qty", "Rate", "Amount"], xs, bold=True)
+    for n, (desc, qty, rate, amount) in enumerate(b.items, 1):
+        table_row(s, [str(n), desc, str(qty), money(rate, "plain"), money(amount, "plain")], xs)
+    s.rule()
+    half = (b.tax / 2).quantize(Decimal("0.01"))
+    rows = [("Sub-total", b.subtotal), ("CGST 9%", half), ("SGST 9%", b.tax - half)]
+    for label, value in rows:
+        s.put(340, label)
+        s.put(PAGE_W - MARGIN, money(value, "plain"), right=True)
+        s.down(15)
+    if b.total is not None:
+        s.put(340, "Payable Amount", bold=True)
+        s.put(PAGE_W - MARGIN, money(b.total, "rs"), bold=True, right=True)
+        s.down(20)
+    if b.words:
+        s.line(f"In words : {b.words}", gap=28)
+    s.line("Customer signature", size=8, gap=10)
+    s.line("Salesperson: ", b.signatory, "   Buyer's representative: ", b.contact)
+
+
+def work_order(s: Sheet, rng, pool, style: str, defect: str, long: bool):
+    a, b = party(rng, pool), party(rng, pool)
+    p1, p2 = person(rng, pool), person(rng, pool)
+    start = random_day(rng)
+    issued = date(start, style)
+    finish = date(start + dt.timedelta(days=rng.randrange(15, 90)), style)
+    if defect == "invalid_date":
+        finish = impossible_date(rng, style)
+    value = Decimal(rng.randrange(30, 600) * 1000)
+    s.line("WORK ORDER", size=14, bold=True, gap=12)
+    s.line("Issued on: ", issued)
+    s.line("Issued to: ", b.ent)
+    s.line("Issued by: ", a.ent, gap=16)
+    s.paragraph("Dear", p2, ",")
+    s.paragraph("Further to your proposal,", a.ent, "is pleased to place this order with", b.ent, "for a total value of", money(value, "rs"), ". Work must be completed on or before", finish, ".")
+    s.paragraph("A mobilisation amount of", money(value / 5, "symbol"), "will be paid within ten days.", p1, "of our projects team will supervise the site.")
+    for _ in range(24 if long else 1):
+        s.paragraph("All materials remain subject to inspection and any item that does not meet the agreed specification will be returned at the cost of the supplier.")
+    s.line("Regards,", gap=20)
+    s.line(p1)
+
+
 BILL_TEMPLATES = {
     "classic": (t_classic, ["slash", "dash", "mon"]),
     "compact": (t_compact, ["long", "slash", "mon"]),
     "receipt": (t_receipt, ["dash", "long", "slash"]),
     "bill_of_sale": (u_bill, ["iso", "dot", "us_long"]),
     "service_memo": (u_memo, ["ordinal", "short", "iso"]),
+    "service_bill": (f_service, ["long", "dot", "slash"]),
+    "cash_memo": (f_cash_memo, ["dash", "short", "mon"]),
 }
 NUMBER_STYLES = {
     "classic": lambda r: f"INV-{r.choice([2025, 2026])}-{r.randrange(1, 9999):04d}",
@@ -623,6 +724,15 @@ NUMBER_STYLES = {
     "receipt": lambda r: f"RCPT-{r.randrange(100, 99999):05d}",
     "bill_of_sale": lambda r: f"B-{r.randrange(10000, 99999)}",
     "service_memo": lambda r: f"SM/{r.randrange(1000, 9999)}/{r.choice('ABCD')}",
+    "service_bill": lambda r: f"{r.choice(['KV', 'MD', 'QX'])}{r.randrange(2025, 2027)}{r.randrange(100, 999)}",
+    "cash_memo": lambda r: f"{r.randrange(1000, 99999)}",
+}
+
+
+PROSE = {
+    dev_letter: ("letter", ["long", "slash", "mon"]),
+    unseen_letter: ("minutes", ["us_long", "ordinal", "dot"]),
+    work_order: ("work_order", ["long", "us_long", "dash"]),
 }
 
 
@@ -686,10 +796,11 @@ def build_split(name: str, seed: int, pool_name: str, bill_templates, letter, co
         defect = "invalid_date" if i % 5 == 2 else "none"
         filename = f"letter_{i:03d}.pdf"
         sheet = Sheet(out / filename)
-        style = rng.choice(["long", "slash", "mon"] if letter is dev_letter else ["us_long", "ordinal", "dot"])
+        kind, styles = PROSE[letter]
+        style = rng.choice(styles)
         letter(sheet, rng, pool, style, defect, long=i == 0)
         flags = [] if defect == "none" else [defect]
-        finish(sheet, filename, "letter" if letter is dev_letter else "minutes", flags, {})
+        finish(sheet, filename, kind, flags, {})
 
     labels = {"synthetic": True, "note": "Generated by scripts/generate_dataset.py. No real documents or people.",
               "as_of": AS_OF.isoformat(), "seed": seed, "documents": documents}
@@ -702,6 +813,8 @@ def main():
     build_split("dev", 11, "dev", seen, dev_letter, {"per_bill_template": 20, "duplicates": 3, "letters": 10})
     build_split("test_seen", 2027, "test", seen, dev_letter, {"per_bill_template": 30, "duplicates": 5, "letters": 15})
     build_split("test_unseen", 4099, "test", ["bill_of_sale", "service_memo"], unseen_letter,
+                {"per_bill_template": 40, "duplicates": 5, "letters": 15})
+    build_split("test_fresh", 7781, "fresh", ["service_bill", "cash_memo"], work_order,
                 {"per_bill_template": 40, "duplicates": 5, "letters": 15})
 
 
