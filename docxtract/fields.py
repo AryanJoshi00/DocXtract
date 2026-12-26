@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from . import rules
+from .layout import caption
 from .models import Document, Entity, Evidence, LineItem, Page
 from .normalize import parse_amount
 
@@ -14,11 +15,11 @@ GSTIN = re.compile(r"\b\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]{3}\b")
 # bounded: an unbounded run makes hostile text quadratic
 AMOUNT_IN_WORDS = re.compile(r"\b(?:Rupees|INR)[ \n][A-Za-z \n-]{1,200}?[ \n]Only\b")
 
-TOTAL_LABELS = re.compile(r"(?:grand total|total|amount received)", re.I)
-SUBTOTAL_LABELS = re.compile(r"sub[ -]?total", re.I)
-TAX_LABELS = re.compile(r"(?:cgst|sgst|igst|gst|vat|tax)\b(?!in)[^\n]*", re.I)
-DATE_LABELS = re.compile(r"(?:invoice date|receipt date|date)", re.I)
-DUE_LABELS = re.compile(r"\b(?:due|pay by)\b", re.I)
+SUBTOTAL_LABELS = re.compile(r"\bsub[ -]?total\b|\btaxable\b|\bbefore tax\b|^net$", re.I)
+TAX_LABELS = re.compile(r"\b(?:cgst|sgst|igst|gst|vat|tax)\b", re.I)
+TOTAL_LABELS = re.compile(r"^total$|\b(?:grand total|payable|balance due|amount due|amount received)\b", re.I)
+DATE_LABELS = re.compile(r"\b(?:date|dated|held on|issued on)\b", re.I)
+DUE_LABELS = re.compile(r"\b(?:due|pay by|settle)\b", re.I)
 RATE = re.compile(r"(\d+(?:\.\d+)?)\s*%")
 
 
@@ -59,14 +60,6 @@ def evidence(entity: Entity) -> Evidence:
     return Evidence(entity.page, entity.start, entity.end, entity.text)
 
 
-def label_before(page: Page, start: int) -> str:
-    """The caption printed to the left of a value on the same line."""
-    line_start = max(page.text.rfind("\n", 0, start) + 1, start - 200)
-    cells = [c.strip(" :\t-") for c in page.text[line_start:start].split("\t")]
-    cells = [c for c in cells if c]
-    return cells[-1] if cells else ""
-
-
 def document_type(pages: list[Page]) -> str:
     head = "\n".join(pages[0].text.split("\n")[:8]).lower() if pages else ""
     if re.search(r"\breceipt\b", head):
@@ -84,13 +77,15 @@ def collect(doc: Document) -> Facts:
         if entity.type == "INVOICE_NO":
             facts.invoice_number = facts.invoice_number or entity
         elif entity.type == "DATE":
-            label = label_before(page, entity.start)
+            label = caption(page, entity.start)
+            if len(label) > 30:
+                continue  # running text, not a caption
             if DUE_LABELS.search(label):
                 facts.due_date = facts.due_date or entity
-            elif DATE_LABELS.fullmatch(label):
+            elif DATE_LABELS.search(label):
                 facts.invoice_date = facts.invoice_date or entity
         elif entity.type == "MONEY":
-            _place_amount(facts, label_before(page, entity.start), entity)
+            _place_amount(facts, caption(page, entity.start), entity)
     facts.vendor = _vendor(doc)
     facts.rows = line_items(doc.pages)
     for page in doc.pages:
@@ -103,9 +98,11 @@ def collect(doc: Document) -> Facts:
 
 def _place_amount(facts: Facts, label: str, entity: Entity) -> None:
     amount = Amount(Decimal(entity.value), evidence(entity), label)
-    if SUBTOTAL_LABELS.fullmatch(label):
+    if len(label) > 40:
+        return  # an amount inside a sentence
+    if SUBTOTAL_LABELS.search(label):
         facts.subtotal = facts.subtotal or amount
-    elif TOTAL_LABELS.fullmatch(label):
+    elif TOTAL_LABELS.search(label):
         facts.total = amount  # the last total on the document is the final one
     elif re.match(r"(?:less:? )?discount", label, re.I):
         facts.discount = amount
@@ -113,7 +110,7 @@ def _place_amount(facts: Facts, label: str, entity: Entity) -> None:
         if re.search(r"-\s*\D{0,4}$", entity.text):
             amount.value = -amount.value
         facts.round_off = amount
-    elif TAX_LABELS.match(label):
+    elif TAX_LABELS.search(label):
         facts.taxes.append(amount)
 
 
@@ -134,29 +131,29 @@ def _vendor(doc: Document) -> Entity | None:
 
 
 def line_items(pages: list[Page]) -> list[Row]:
-    """Rows of the items table: everything between its header and the subtotal."""
+    """Rows of an items table, recognised by their shape rather than by headings."""
     rows: list[Row] = []
-    inside = False
     for page in pages:
         offset = 0
         for line in page.text.split("\n"):
-            lower = line.lower()
-            if re.search(r"\b(?:qty|quantity)\b", lower) and "amount" in lower:
-                inside = True
-            elif re.match(r"(?:sub[ -]?total|total|grand total)\b", lower):
-                inside = False
-            elif inside:
-                row = _parse_row(line)
-                if row:
-                    rows.append(Row(*row, Evidence(page.number, offset, offset + len(line), line.replace("\t", "  "))))
+            row = _parse_row(line)
+            if row:
+                rows.append(Row(*row, Evidence(page.number, offset, offset + len(line), line.replace("\t", "  "))))
             offset += len(line) + 1
     return rows
 
 
+PRICE = r"[₹]?(?:\d{1,3}(?:,\d{2,3})+(?:\.\d{2})?|\d+\.\d{2})"
+
+
 def _parse_row(line: str) -> tuple[Decimal, Decimal, Decimal] | None:
-    """The last three cells of a row are quantity, rate and amount."""
+    """A row is columns ending in quantity, rate and amount, after a description."""
+    if line.count("\t") < 2 or len(line) > 300:
+        return None
     cells = [c for c in line.split() if c not in ("₹", "Rs.", "Rs", "INR")]
-    if len(cells) < 4 or not all(re.fullmatch(r"[₹]?[\d,]+(?:\.\d+)?", c) for c in cells[-3:]):
+    if len(cells) < 4 or not any(c.isalpha() for c in cells[:-3]):
+        return None
+    if not (re.fullmatch(r"\d{1,6}(?:\.\d+)?", cells[-3]) and all(re.fullmatch(PRICE, c) for c in cells[-2:])):
         return None
     quantity, rate, amount = (parse_amount(c) for c in cells[-3:])
     if quantity is None or rate is None or amount is None:

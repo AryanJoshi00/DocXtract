@@ -1,7 +1,10 @@
+import json
+
 import pytest
-from conftest import AS_OF
+from conftest import AS_OF, ROOT
 
 from docxtract import pipeline
+from docxtract.loading import load_pdf
 
 
 @pytest.mark.parametrize("template", ["classic", "compact"])
@@ -39,3 +42,12 @@ def test_resubmitted_invoice_is_flagged_on_both_copies(make_pdf, nlp):
 def test_same_number_from_another_issuer_is_not_a_duplicate(make_pdf, nlp):
     files = [("a.pdf", make_pdf(name="a.pdf")), ("b.pdf", make_pdf(seed=99, name="b.pdf"))]
     assert all(not d.flags for d in pipeline.analyze(files, as_of=AS_OF, nlp=nlp))
+
+
+def test_every_labelled_defect_is_visible_on_the_page():
+    """A label nobody could detect from the page would make the scores wrong."""
+    for split in sorted((ROOT / "data" / "synthetic").iterdir()):
+        for doc in json.loads((split / "labels.json").read_text(encoding="utf-8"))["documents"]:
+            if "words_mismatch" in doc["flags"]:
+                text = "".join(load_pdf(doc["file"], (split / doc["file"]).read_bytes()).pages[0].text)
+                assert "Only" in text, f"{split.name}/{doc['file']}"

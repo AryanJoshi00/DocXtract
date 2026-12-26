@@ -5041,9 +5041,7 @@
   {
    "file": "service_memo_013.pdf",
    "template": "service_memo",
-   "flags": [
-    "words_mismatch"
-   ],
+   "flags": [],
    "fields": {
     "invoice_number": "SM/1601/C",
     "invoice_date": "2026-05-16",
@@ -6558,9 +6556,7 @@
   {
    "file": "service_memo_029.pdf",
    "template": "service_memo",
-   "flags": [
-    "words_mismatch"
-   ],
+   "flags": [],
    "fields": {
     "invoice_number": "SM/1269/C",
     "invoice_date": "2025-05-02",

@@ -7,10 +7,11 @@ Ground truth is recorded at draw time: each entity printed on a page is tagged
 by the code that prints it, so labels cannot drift from the document.
 
 Splits
-    dev           used while writing extraction rules (templates: seen)
-    test_seen     held out; same layouts as dev, new values and names
-    test_unseen   held out for v1; layouts and phrasing that dev never contains
-    test_fresh    a third family of layouts, written before the v2 rule changes
+    dev          used to write the first rules (layout family A)
+    dev_b        layout family B; held out for the v1 measurement (as "test_unseen"),
+                 then used to improve the rules for v2
+    test_seen    held out; layout family A with new values and names
+    test_fresh   held out; layout family C, written before the v2 rule changes
 
 Run:  python scripts/generate_dataset.py
 """
@@ -777,7 +778,9 @@ def build_split(name: str, seed: int, pool_name: str, bill_templates, letter, co
                 "total": total,
                 "vendor": bill.vendor.name,
             }
-            flags = [] if defect == "none" else [FLAG_FOR.get(defect, defect)]
+            # the service memo prints no amount in words, so that defect cannot show on it
+            invisible = template == "service_memo" and defect == "words_mismatch"
+            flags = [] if defect == "none" or invisible else [FLAG_FOR.get(defect, defect)]
             finish(sheet, filename, template, flags, fields)
             if defect == "none":
                 originals.append((template, bill, filename))
@@ -812,7 +815,7 @@ def main():
     seen = ["classic", "compact", "receipt"]
     build_split("dev", 11, "dev", seen, dev_letter, {"per_bill_template": 20, "duplicates": 3, "letters": 10})
     build_split("test_seen", 2027, "test", seen, dev_letter, {"per_bill_template": 30, "duplicates": 5, "letters": 15})
-    build_split("test_unseen", 4099, "test", ["bill_of_sale", "service_memo"], unseen_letter,
+    build_split("dev_b", 4099, "test", ["bill_of_sale", "service_memo"], unseen_letter,
                 {"per_bill_template": 40, "duplicates": 5, "letters": 15})
     build_split("test_fresh", 7781, "fresh", ["service_bill", "cash_memo"], work_order,
                 {"per_bill_template": 40, "duplicates": 5, "letters": 15})

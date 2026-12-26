@@ -1,5 +1,7 @@
 import time
 
+import pytest
+
 from docxtract import fields, pipeline, rules
 from docxtract.models import Document, Page, Word
 
@@ -25,6 +27,14 @@ def test_invoice_number_needs_a_label_and_a_digit():
     assert found(rules.invoice_numbers, "Invoice No: NC/26-27/042") == ["NC/26-27/042"]
     assert found(rules.invoice_numbers, "Invoice Number: pending") == []
     assert found(rules.invoice_numbers, "GSTIN 27ZZZZA1234B1Z5") == []
+
+
+@pytest.mark.parametrize("template", ["bill_of_sale", "service_memo"])
+def test_captions_above_and_beside_values(make_pdf, analyze, template):
+    doc = analyze(make_pdf(template=template, number="B-48213" if template == "bill_of_sale" else "SM/4821/B"))
+    assert {"invoice_number", "invoice_date", "due_date", "vendor", "total"} <= set(doc.fields)
+    assert doc.doc_type == "invoice"
+    assert doc.flags == []
 
 
 def test_names_from_suffixes_titles_and_labels():

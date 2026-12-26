@@ -17,6 +17,8 @@ def extract(doc: Document, nlp) -> None:
         for finder in (rules.invoice_numbers, rules.dates, rules.money, rules.parties):
             for entity in finder(page):
                 rules.add(entities, entity)
+    # mark repeats of rule-found names first, so spaCy cannot relabel them
+    rules.repeat_mentions(entities, doc.pages)
     for page in doc.pages:
         for entity in ner.names(page, nlp):
             rules.add(entities, entity)
@@ -31,6 +33,8 @@ def analyze_one(name: str, data: bytes, as_of: dt.date, nlp, password: str = "")
     doc.doc_type = fields.document_type(doc.pages)
     extract(doc, nlp)
     facts = fields.collect(doc)
+    if doc.doc_type == "other" and facts.rows:
+        doc.doc_type = "invoice"  # an items table makes it a bill, whatever it is titled
     doc.fields, doc.line_items = fields.describe(facts, doc.pages)
     doc.flags = checks.check_document(doc, facts, as_of)
     return doc

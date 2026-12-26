@@ -16,7 +16,8 @@ DEFAULT_MODEL = os.environ.get("DOCXTRACT_MODEL", "en_core_web_sm")
 # Words that are never part of a person or organisation name on these documents
 NOT_A_NAME = re.compile(
     r"\b(?:invoice|receipt|total|subtotal|amount|date|due|payment|gstin|gst|cgst|sgst|igst|hsn|qty|"
-    r"quantity|rate|price|rupees|only|subject|attention|bill|description|signatory|mode|towards)\b",
+    r"quantity|rate|price|rupees|only|subject|attention|attn|bill|description|signatory|mode|towards|"
+    r"inr|lakh|crore|thousand|hundred|consignee|proprietor|reference)\b",
     re.I,
 )
 

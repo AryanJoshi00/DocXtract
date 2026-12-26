@@ -23,7 +23,7 @@ from .normalize import name_key
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "synthetic"
 RESULTS = ROOT / "docs" / "results.json"
-SPLITS = ("dev", "test_seen", "test_unseen")
+SPLITS = ("dev", "dev_b", "test_seen", "test_fresh")
 
 
 def key(kind: str, value: str) -> str:
