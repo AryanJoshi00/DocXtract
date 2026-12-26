@@ -49,3 +49,12 @@ def test_app_runs_with_sample_documents():
     assert not app.exception
     assert app.selectbox(key="document").value == 9
     assert not app.text_input, "the unlocked file should stay unlocked"
+
+
+def test_empty_screen_offers_the_samples():
+    app = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=120)
+    app.run()
+    app.button[0].click().run()
+    assert not app.exception
+    assert app.metric[0].value == "12"
+    assert app.sidebar.toggle[0].value
