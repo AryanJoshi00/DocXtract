@@ -40,6 +40,8 @@ def style() -> None:
         f'{{background: rgb{COLOURS[kind]};}}' for i, kind in enumerate(ENTITY_TYPES, 1))
     st.html(f"""<style>
     [data-testid="stMainBlockContainer"] {{max-width: 78rem; margin-inline: auto; padding-top: 3.5rem;}}
+    @media (min-width: 640px) {{  /* the wide layout's 5rem gutters clip the overview table at 1280 */
+        [data-testid="stMainBlockContainer"] {{padding-inline: 2.5rem;}}}}
     [data-testid="stCaptionContainer"] {{opacity: 0.75;}}  /* the default 0.6 falls short of 4.5:1 */
     [data-testid="stMain"] [data-testid="stCaptionContainer"] p {{max-width: 75ch;}}
     [data-testid="stMain"] [data-testid="stAlertContainer"] {{max-width: 46rem;}}
